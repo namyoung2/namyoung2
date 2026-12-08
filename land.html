@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#bfe2f3" />
+<title>soooo.zip · 땅</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css" />
+<style>
+  /* soooo.zip 땅 화면 (버전 2 실험) - 지금 앱(index.html)과 같은 문장 데이터를 "읽기만" 함.
+     저장·수정은 전혀 안 해서 데이터 형식이나 KV에는 아무 영향이 없음. */
+  :root{
+    --ink:#1f2430; --sub:#5d6577; --inv:#ffffff;
+    --glass:rgba(255,255,255,.74); --line:rgba(30,40,60,.10);
+    --panel:rgba(255,255,255,.96); --field:rgba(30,40,60,.05);
+    --label:rgba(255,255,255,.92); --labelInk:#1f2430;
+    --sky1:#bfe2f3; --sky2:#d9ecee; --sky3:#e9f3e6;
+  }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html,body{ height:100%; overflow:hidden; overscroll-behavior:none; }
+  body{
+    font-family:'Pretendard',-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif;
+    color:var(--ink);
+    background:linear-gradient(var(--sky1),var(--sky2) 55%,var(--sky3));
+    transition:background 1.2s ease, color .6s ease;
+    -webkit-font-smoothing:antialiased;
+    -webkit-tap-highlight-color:transparent;
+  }
+  #scene{ position:fixed; inset:0; width:100%; height:100%; touch-action:none; cursor:grab; display:block; }
+  #scene.dragging{ cursor:grabbing; }
+  #scene .tw{ cursor:pointer; transition:opacity .35s ease; }
+  #scene.focus .tw:not(.on){ opacity:.28; }
+  .glass{ background:var(--glass); border:1px solid var(--line); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); }
+
+  /* 위쪽 줄 */
+  .top{ position:fixed; top:max(18px, env(safe-area-inset-top)); left:20px; right:20px; display:flex; align-items:center; gap:10px; z-index:20; pointer-events:none; }
+  .top > *{ pointer-events:auto; }
+  .brand{ display:flex; flex-direction:column; gap:4px; }
+  .wordmark{ display:flex; align-items:center; gap:9px; font-size:22px; font-weight:800; letter-spacing:-.3px; line-height:1; }
+  .wordmark i{ width:10px; height:10px; border-radius:50%; background:#7FD8F0; flex-shrink:0; }
+  .brand small{ font-size:12px; color:var(--sub); padding-left:19px; }
+  .spacer{ flex:1; }
+  .time{ height:38px; border-radius:19px; display:flex; align-items:center; gap:8px; padding:0 14px 0 9px; font-size:13px; white-space:nowrap; }
+  .time i{ width:20px; height:20px; border-radius:50%; display:block; flex-shrink:0; transition:background .6s, box-shadow .6s; }
+  .toggle{ display:flex; border-radius:12px; padding:4px; font-size:14px; }
+  .toggle a, .toggle span{ padding:6px 13px; border-radius:9px; color:var(--sub); text-decoration:none; }
+  .toggle .on{ background:var(--ink); color:var(--inv); font-weight:700; }
+
+  /* 탑 이름표 (높은 탑 몇 개만) */
+  #labels{ position:fixed; inset:0; pointer-events:none; z-index:10; }
+  .lb{ position:absolute; transform:translate(-50%,-100%); display:flex; align-items:center; gap:7px; height:26px; padding:0 12px 0 11px; border-radius:13px; background:var(--label); color:var(--labelInk); border:1.2px solid var(--c); font-size:12.5px; font-weight:700; white-space:nowrap; transition:opacity .25s ease; }
+  .lb::before{ content:''; width:7px; height:7px; border-radius:50%; background:var(--c); flex-shrink:0; }
+  .lb::after{ content:''; position:absolute; left:50%; bottom:-6px; margin-left:-5px; border:5px solid transparent; border-bottom:0; border-top:6px solid var(--label); }
+  .hv{ position:absolute; transform:translate(-50%,-100%); width:max-content; max-width:280px; padding:11px 15px 12px; border-radius:16px; background:var(--panel); color:var(--ink); border:1.5px solid var(--c); box-shadow:0 8px 24px rgba(0,0,0,.14); pointer-events:none; }
+  .hv b{ display:flex; align-items:center; gap:7px; font-size:13.5px; font-weight:800; }
+  .hv b::before{ content:''; width:8px; height:8px; border-radius:50%; background:var(--c); }
+  .hv b small{ margin-left:auto; padding-left:14px; font-size:11px; font-weight:400; color:var(--sub); }
+  .hv p{ margin-top:5px; font-size:13px; line-height:1.5; color:var(--sub); }
+  .hv::after{ content:''; position:absolute; left:50%; bottom:-7px; margin-left:-7px; border:7px solid transparent; border-bottom:0; border-top-color:var(--panel); }
+
+  /* 오른쪽 아래 버튼 */
+  .ctl{ position:fixed; right:20px; bottom:max(20px, env(safe-area-inset-bottom)); display:flex; gap:8px; z-index:20; }
+  .ctl button{ width:44px; height:44px; border-radius:14px; font:inherit; font-size:19px; color:var(--ink); cursor:pointer; display:flex; align-items:center; justify-content:center; }
+  .ctl button:active{ transform:scale(.95); }
+  .hint{ position:fixed; left:50%; bottom:max(28px, env(safe-area-inset-bottom)); transform:translateX(-50%); font-size:12.5px; color:var(--sub); padding:9px 16px; border-radius:20px; z-index:15; transition:opacity .6s ease; white-space:nowrap; }
+  .state{ position:fixed; inset:0; display:flex; align-items:center; justify-content:center; font-size:14px; color:var(--sub); z-index:5; }
+
+  /* 탑 열기 */
+  .dim{ position:fixed; inset:0; background:rgba(20,24,34,.22); opacity:0; pointer-events:none; transition:opacity .3s ease; z-index:25; }
+  .dim.on{ opacity:1; pointer-events:auto; }
+  .sheet{ position:fixed; z-index:30; background:var(--panel); color:var(--ink); border:1px solid var(--line); display:flex; flex-direction:column; transition:transform .42s cubic-bezier(.32,.72,0,1); }
+  @media (min-width:761px){
+    .sheet{ top:76px; right:20px; bottom:20px; width:400px; border-radius:22px; transform:translateX(440px); }
+    .sheet.on{ transform:none; }
+  }
+  @media (max-width:760px){
+    .sheet{ left:0; right:0; bottom:0; max-height:62dvh; border-radius:22px 22px 0 0; transform:translateY(105%); padding-bottom:env(safe-area-inset-bottom); }
+    .sheet.on{ transform:none; }
+    .top{ left:16px; right:16px; }
+    .wordmark{ font-size:19px; }
+    .time span{ display:none; }
+    .time{ padding:0 9px; }
+    .ctl{ right:16px; }
+    .hint{ bottom:calc(max(20px, env(safe-area-inset-bottom)) + 58px); }
+  }
+  .sh-head{ padding:20px 22px 14px; display:flex; gap:12px; align-items:flex-start; border-bottom:1px solid var(--line); }
+  .sh-head .dot{ width:11px; height:11px; border-radius:50%; margin-top:8px; flex-shrink:0; }
+  .sh-head h2{ font-size:20px; font-weight:800; letter-spacing:-.3px; }
+  .sh-head .meta{ font-size:12.5px; color:var(--sub); margin-top:3px; }
+  .sh-head .core{ margin-top:10px; font-size:13.5px; line-height:1.55; padding:8px 12px; border-radius:10px; background:var(--field); }
+  .sh-head .x{ margin-left:auto; width:36px; height:36px; border-radius:11px; border:0; background:var(--field); color:var(--sub); font:inherit; font-size:15px; cursor:pointer; flex-shrink:0; }
+  .sh-list{ overflow-y:auto; overscroll-behavior:contain; padding:12px 14px 16px; -webkit-overflow-scrolling:touch; }
+  .cd{ display:block; width:100%; text-align:left; font:inherit; color:inherit; background:transparent; border:1px solid var(--line); border-radius:16px; padding:13px 15px; margin-bottom:10px; cursor:pointer; }
+  .cd:hover{ border-color:var(--c); }
+  .cd .fl{ font-size:11px; font-weight:800; color:var(--sub); margin-bottom:5px; }
+  .cd p{ font-size:14.5px; line-height:1.62; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; word-break:keep-all; }
+  .cd.open p{ -webkit-line-clamp:unset; display:block; }
+  .cd mark{ background:color-mix(in srgb, var(--c) 45%, transparent); color:inherit; border-radius:3px; padding:0 1px; }
+  .cd .s{ margin-top:7px; font-size:12px; color:var(--sub); display:flex; gap:7px; align-items:center; flex-wrap:wrap; }
+  .tg{ font-size:11px; padding:2px 8px; border-radius:10px; font-weight:700; background:var(--field); color:var(--sub); }
+  .tg.m{ background:#fff3d6; color:#9a6a00; }
+  .cd .cm{ display:none; margin-top:10px; padding:10px 12px; border-radius:12px; background:var(--field); font-size:13.5px; line-height:1.55; }
+  .cd.open .cm{ display:block; }
+  @media (prefers-reduced-motion: reduce){ .sheet, .dim, body{ transition:none; } }
+</style>
+</head>
+<body>
+<svg id="scene" aria-label="문장으로 쌓은 땅"><defs>
+  <radialGradient id="glow"><stop offset="0" stop-color="#FFD48A" stop-opacity=".55"/><stop offset="1" stop-color="#FFD48A" stop-opacity="0"/></radialGradient>
+</defs><g id="cam"><g id="world"></g></g></svg>
+<div id="labels"></div>
+<div class="state" id="state">땅을 고르는 중…</div>
+
+<div class="top">
+  <div class="brand"><div class="wordmark"><i></i><span>soooo.zip</span></div><small id="count"></small></div>
+  <div class="spacer"></div>
+  <div class="time glass" id="timeChip"><i id="sun"></i><span id="timeTxt"></span></div>
+  <div class="toggle glass"><span class="on">땅</span><a href="./">목록</a></div>
+</div>
+<div class="ctl">
+  <button class="glass" id="zin" aria-label="확대">＋</button>
+  <button class="glass" id="zout" aria-label="축소">－</button>
+  <button class="glass" id="zfit" aria-label="처음 위치로">◇</button>
+</div>
+<div class="hint glass" id="hint">끌어서 둘러보기 · 탑을 누르면 문장이 열려요</div>
+
+<div class="dim" id="dim"></div>
+<aside class="sheet" id="sheet" aria-hidden="true">
+  <div class="sh-head" id="shHead"></div>
+  <div class="sh-list" id="shList"></div>
+</aside>
+
+<script>
+const WORKER_URL = "https://truth-collector-proxy.dingapark1.workers.dev";
+const LOCAL_BACKUP_KEY = 'truth-collector-local-backup'; // 목록 화면이 저장해 둔 이 기기의 사본 - 먼저 보여 주고 서버로 새로고침
+const UNCATEGORIZED = '미분류';
+const TW = 52, TH = 26, BH = 18;
+const IS_TOUCH = matchMedia('(hover: none)').matches;
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ── 색 도구 ─────────────────────────────
+function hexRgb(h){ const n = parseInt(h.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; }
+function rgbStr(a){ return `rgb(${a.map(v => Math.max(0, Math.min(255, Math.round(v)))).join(',')})`; }
+function shade(hex, f){ return hexRgb(hex).map(v => f > 1 ? v + (255 - v) * (f - 1) : v * f); }
+let TINT = [1, 1, 1];                                     // 시간대 색 - 모든 색에 곱해짐(낮엔 1)
+const T = arr => rgbStr(arr.map((v, k) => v * TINT[k]));  // 땅 위 모든 색은 이걸 거침
+const TS = (hex, f) => T(shade(hex, f));
+
+// ── 서울 시간 → 하늘·땅 색 ─────────────────
+const PHASES = {
+  day:   { mul:[1,1,1],                  sky:['#bfe2f3','#d9ecee','#e9f3e6'], light:0 },
+  dusk:  { mul:mulOf('#ffb183', .42),    sky:['#f6b38c','#c98aa6','#6f6a9a'], light:.65 },
+  night: { mul:mulOf('#2f3d72', .80),    sky:['#0e1424','#1b2440','#232c48'], light:1 },
+  dawn:  { mul:mulOf('#a99ccf', .55),    sky:['#2c3456','#7d6f9c','#e6b9c6'], light:.35 }
+};
+function mulOf(hex, a){ return hexRgb(hex).map(v => 1 - a + a * v / 255); }
+// 하루를 분 단위 마디로 나누고 그 사이를 천천히 섞음 (예: 17:00 낮 → 18:30 노을 → 19:45 밤)
+const KEYS = [[0,'night'],[270,'night'],[340,'dawn'],[400,'dawn'],[450,'day'],[1020,'day'],[1110,'dusk'],[1185,'night'],[1440,'night']];
+function seoulMinutes(){
+  const q = new URLSearchParams(location.search).get('t'); // 미리보기용: ?t=18:40
+  if(q && /^\d{1,2}:\d{2}$/.test(q)){ const [h, m] = q.split(':').map(Number); return h * 60 + m; }
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone:'Asia/Seoul', hour:'2-digit', minute:'2-digit', hourCycle:'h23' }).formatToParts(new Date());
+  return Number(p.find(x => x.type === 'hour').value) * 60 + Number(p.find(x => x.type === 'minute').value);
+}
+function mix(a, b, t){ return a.map((v, k) => v + (b[k] - v) * t); }
+function mixHex(a, b, t){ return rgbStr(mix(hexRgb(a), hexRgb(b), t)); }
+function skyAt(min){
+  let k = 0; while(k < KEYS.length - 2 && KEYS[k + 1][0] <= min) k++;
+  const [m0, p0] = KEYS[k], [m1, p1] = KEYS[k + 1];
+  const t = m1 === m0 ? 0 : Math.min(1, Math.max(0, (min - m0) / (m1 - m0)));
+  const e = t * t * (3 - 2 * t);
+  const A = PHASES[p0], B = PHASES[p1];
+  return { mul: mix(A.mul, B.mul, e), sky: A.sky.map((c, i) => mixHex(c, B.sky[i], e)), light: A.light + (B.light - A.light) * e };
+}
+function phaseName(min){
+  if(min >= 270 && min < 420) return '새벽';
+  if(min >= 420 && min < 1020) return '낮';
+  if(min >= 1020 && min < 1170) return '노을';
+  return '밤';
+}
+function clockText(min){
+  const h = Math.floor(min / 60), m = min % 60;
+  return `서울 ${h < 12 ? '오전' : '오후'} ${(h % 12) || 12}:${String(m).padStart(2, '0')} · ${phaseName(min)}`;
+}
+let SKY = null;
+function applySky(){
+  const min = seoulMinutes();
+  SKY = skyAt(min);
+  TINT = SKY.mul;
+  const r = document.documentElement.style;
+  r.setProperty('--sky1', SKY.sky[0]); r.setProperty('--sky2', SKY.sky[1]); r.setProperty('--sky3', SKY.sky[2]);
+  // 글자 색은 하늘 윗부분 밝기로 정함(새벽은 땅은 밝아도 하늘 위쪽이 어두워서)
+  const sk = hexRgb('#' + SKY.sky[0].match(/\d+/g).map(v => (+v).toString(16).padStart(2, '0')).join(''));
+  const dark = (0.299 * sk[0] + 0.587 * sk[1] + 0.114 * sk[2]) / 255 < 0.5;
+  const V = dark
+    ? { ink:'#eceef4', sub:'#a3a9ba', inv:'#161a26', glass:'rgba(24,28,42,.72)', line:'rgba(255,255,255,.12)', panel:'rgba(26,30,44,.97)', field:'rgba(255,255,255,.07)', label:'rgba(18,22,34,.88)', labelInk:'#eceef4' }
+    : { ink:'#1f2430', sub:'#5d6577', inv:'#ffffff', glass:'rgba(255,255,255,.74)', line:'rgba(30,40,60,.10)', panel:'rgba(255,255,255,.97)', field:'rgba(30,40,60,.05)', label:'rgba(255,255,255,.92)', labelInk:'#1f2430' };
+  for(const k in V) r.setProperty('--' + k, V[k]);
+  document.body.classList.toggle('dark', dark);
+  document.querySelector('meta[name=theme-color]').setAttribute('content', SKY.sky[0]);
+  $('timeTxt').textContent = clockText(min);
+  const sun = $('sun'), ph = phaseName(min);
+  sun.style.background = ph === '밤' ? '#E9EEFF' : ph === '노을' ? '#FF8A5B' : ph === '새벽' ? '#F4C6D8' : '#FFD45E';
+  sun.style.boxShadow = ph === '밤' ? 'inset -6px -2px 0 0 #2b3352' : 'none';
+  return dark;
+}
+
+// ── 데이터 읽기 (읽기만 함) ─────────────────
+function readLocal(){
+  try{
+    const p = JSON.parse(localStorage.getItem(LOCAL_BACKUP_KEY) || 'null');
+    return p && Array.isArray(p.sentences) ? p : null;
+  }catch(e){ return null; }
+}
+async function readServer(){
+  try{
+    const res = await fetch(WORKER_URL + '/data', { method:'GET' });
+    if(!res.ok) return null;
+    const p = JSON.parse(await res.text());
+    return p && Array.isArray(p.sentences) ? p : null;
+  }catch(e){ return null; }
+}
+function clean(p){
+  const gone = new Set(Array.isArray(p.deletedSentenceIds) ? p.deletedSentenceIds : []);
+  const sentences = p.sentences.filter(s => s && s.id && s.text && !gone.has(s.id));
+  const categories = Array.isArray(p.categories) && p.categories.length ? p.categories : [];
+  return { sentences, categories };
+}
+
+// ── 탑 만들기: 같은 영역(카테고리) 안에서 AI 태그가 비슷한 문장끼리 묶음 ──────
+// 태그 낱말(예: "경청", "되묻기")에 드물수록 큰 무게를 주고, 비슷함이 기준을 넘으면 같은 탑.
+const STOP = new Set('있는 하는 위한 대한 통한 같은 없는 것 후 수 더 때 및 나의 내 그 법'.split(' '));
+function normWord(w){
+  w = w.replace(/[^\w가-힣]/g, '');
+  for(const suf of ['으로','에서','에게','의','을','를','이','가','은','는','에','와','과','로','도']){
+    if(w.length > 2 && w.endsWith(suf)) return w.slice(0, -suf.length);
+  }
+  return w;
+}
+function features(s){
+  const f = new Map(), add = (k, v) => f.set(k, (f.get(k) || 0) + v);
+  for(const t of (Array.isArray(s.tags) ? s.tags : [])){
+    add('T:' + String(t).replace(/\s/g, ''), 2);
+    for(const w0 of String(t).split(/\s+/)){ const w = normWord(w0); if(w.length >= 2 && !STOP.has(w)) add('W:' + w, 1); }
+  }
+  for(const w0 of String(s.tagWhen || '').split(/\s+/)){ const w = normWord(w0); if(w.length >= 2 && !STOP.has(w)) add('W:' + w, .5); }
+  return f;
+}
+const SIM_MIN = 0.08;
+function clusterCategory(items){
+  const n = items.length;
+  const F = items.map(features), df = new Map();
+  F.forEach(f => f.forEach((_, k) => df.set(k, (df.get(k) || 0) + 1)));
+  const V = F.map(f => {
+    const v = new Map(); let nn = 0;
+    f.forEach((val, k) => { const x = val * Math.log(1 + n / df.get(k)); v.set(k, x); nn += x * x; });
+    nn = Math.sqrt(nn) || 1; v.forEach((x, k) => v.set(k, x / nn));
+    return v;
+  });
+  const S = Array.from({ length:n }, () => new Float32Array(n));
+  for(let a = 0; a < n; a++) for(let b = a + 1; b < n; b++){
+    let s = 0; V[a].forEach((x, k) => { const y = V[b].get(k); if(y) s += x * y; });
+    S[a][b] = S[b][a] = s;
+  }
+  // 평균 연결로 가장 비슷한 두 묶음을 차례로 합침
+  let cl = items.map((_, i) => [i]);
+  const avg = (A, B) => { let s = 0; for(const i of A) for(const j of B) s += S[i][j]; return s / (A.length * B.length); };
+  while(cl.length > 1){
+    let best = 0, ba = -1, bb = -1;
+    for(let a = 0; a < cl.length; a++) for(let b = a + 1; b < cl.length; b++){ const v = avg(cl[a], cl[b]); if(v > best){ best = v; ba = a; bb = b; } }
+    if(best < SIM_MIN) break;
+    cl[ba] = cl[ba].concat(cl[bb]); cl.splice(bb, 1);
+  }
+  return cl.map(c => c.map(i => items[i]));
+}
+function towerName(members){
+  const tagCnt = new Map(), wordCnt = new Map();
+  for(const s of members){
+    const seenT = new Set(), seenW = new Set();
+    for(const t of (s.tags || [])){
+      const tt = String(t).trim(); if(tt && !seenT.has(tt)){ seenT.add(tt); tagCnt.set(tt, (tagCnt.get(tt) || 0) + 1); }
+      for(const w0 of tt.split(/\s+/)){ const w = normWord(w0); if(w.length >= 2 && !STOP.has(w) && !seenW.has(w)){ seenW.add(w); wordCnt.set(w, (wordCnt.get(w) || 0) + 1); } }
+    }
+  }
+  const top = m => [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0];
+  const t = top(tagCnt), w = top(wordCnt);
+  if(t && t[1] >= 2) return t[0];
+  if(w && w[1] >= 2) return w[0];
+  return (members[0].tags && members[0].tags[0]) || String(members[0].text).slice(0, 10);
+}
+// 마우스를 올리면 보이는 한 줄: 하이라이트한 부분이 있으면 그것, 없으면 첫 문장
+function coreLine(members){
+  for(let k = members.length - 1; k >= 0; k--){
+    const s = members[k], h = Array.isArray(s.highlights) && s.highlights[0];
+    if(h && h.end > h.start) return trim(String(s.text).slice(h.start, h.end));
+  }
+  const t = String(members[members.length - 1].text);
+  const m = t.match(/^.+?[.!?。]/);
+  return trim(m ? m[0] : t);
+}
+function trim(t){ t = t.replace(/\s+/g, ' ').trim(); return t.length > 44 ? t.slice(0, 42).trim() + '…' : t; }
+
+// ── 땅 배치 ────────────────────────────
+function hash(str){
+  let h = 2166136261; for(let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; // 비슷한 글자끼리도 고르게 흩어지게
+  return (h >>> 0) / 4294967295;
+}
+let LAND = null;
+function buildLand(data){
+  const byCat = new Map();
+  for(const s of data.sentences){ const c = s.category || UNCATEGORIZED; if(!byCat.has(c)) byCat.set(c, []); byCat.get(c).push(s); }
+  const colorOf = name => name === UNCATEGORIZED ? '#B0B0B0' : ((data.categories.find(c => c.name === name) || {}).color || '#7FD8F0');
+  const order = [...byCat.keys()].sort((a, b) => byCat.get(b).length - byCat.get(a).length);
+  const regions = order.map(name => {
+    const groups = clusterCategory(byCat.get(name).slice().sort((a, b) => (a.ts || 0) - (b.ts || 0)));
+    const towers = groups.map(g => {
+      const members = g.slice().sort((a, b) => (a.ts || 0) - (b.ts || 0)); // 1층 = 가장 먼저 모은 문장
+      return { members, h: members.length, name: towerName(members), core: coreLine(members), cat: name, color: colorOf(name), key: members[0].id };
+    }).sort((a, b) => b.h - a.h || hash(a.key) - hash(b.key));
+    return { name, color: colorOf(name), towers, count: byCat.get(name).length };
+  });
+  // 영역마다 정사각형 땅. 탑 사이에 한 칸씩 띄움 → 필요한 한 변 길이
+  const side = Math.max(9, ...regions.map(r => Math.ceil(Math.sqrt(r.towers.length * 1.15)) * 2 + 3));
+  const cols = Math.ceil(Math.sqrt(regions.length)), rows = Math.ceil(regions.length / cols);
+  const ROAD = 3, M = 2;
+  const Ni = M * 2 + cols * side + (cols - 1) * ROAD, Nj = M * 2 + rows * side + (rows - 1) * ROAD;
+  const occ = new Map(), towers = [];
+  regions.forEach((r, idx) => {
+    const ci = idx % cols, rj = Math.floor(idx / cols);
+    r.i0 = M + ci * (side + ROAD); r.j0 = M + rj * (side + ROAD); r.i1 = r.i0 + side - 1; r.j1 = r.j0 + side - 1;
+    const cx = (r.i0 + r.i1) / 2, cy = (r.j0 + r.j1) / 2;
+    const spots = [];
+    for(let i = r.i0 + 1; i <= r.i1 - 1; i++) for(let j = r.j0 + 1; j <= r.j1 - 1; j++){
+      if(((i - r.i0 - 1) % 2) || ((j - r.j0 - 1) % 2)) continue;
+      const d = Math.hypot(i - cx, j - cy) + hash(r.name + i + ',' + j) * 1.6;
+      spots.push({ i, j, d });
+    }
+    spots.sort((a, b) => a.d - b.d);
+    r.towers.forEach((t, k) => {
+      const sp = spots[k]; if(!sp) return;
+      t.i = sp.i; t.j = sp.j; t.region = r; towers.push(t); occ.set(sp.i + ',' + sp.j, t);
+    });
+  });
+  const isRoad = (i, j) => {
+    if(i < M || j < M || i >= Ni - M || j >= Nj - M) return false;
+    const ii = (i - M) % (side + ROAD), jj = (j - M) % (side + ROAD);
+    return ii >= side || jj >= side;
+  };
+  const bushes = [], lamps = [];
+  for(let i = 0; i < Ni; i++) for(let j = 0; j < Nj; j++){
+    if(occ.has(i + ',' + j)) continue;
+    const h = hash('b' + i + ',' + j);
+    if(isRoad(i, j)){
+      const ii = (i - M) % (side + ROAD), jj = (j - M) % (side + ROAD);
+      const edge = (ii === side && jj < side && j % 4 === 1) || (jj === side && ii < side && i % 4 === 1);
+      if(edge) lamps.push({ i, j });
+    } else if(h < 0.05 && !occ.has((i + 1) + ',' + j) && !occ.has(i + ',' + (j + 1))
+      && !regions.some(r => Math.abs(i - r.i1) <= 3 && Math.abs(j - r.j1) <= 3)) bushes.push({ i, j }); // 영역 이름 자리는 비움
+  }
+  LAND = { regions, towers, bushes, lamps, Ni, Nj, side, ROAD, M, isRoad, total: data.sentences.length };
+}
+
+// ── 그리기 ─────────────────────────────
+const P = (i, j) => [(i - j) * TW / 2, (i + j) * TH / 2];
+function blockSVG(x, y, hex, f, lit, light){
+  const hw = TW / 2 - 3, hh = TH / 2 - 1.5, bh = BH;
+  const dark = TS(hex, .5 * f), mid = TS(hex, .72 * f), rt = TS(hex, .6 * f), top = TS(hex, f);
+  let s = `<polygon points="${x},${y} ${x + hw},${y + hh} ${x + hw},${y + hh + bh} ${x},${y + 2 * hh + bh} ${x - hw},${y + hh + bh} ${x - hw},${y + hh}" fill="${dark}" stroke="${dark}" stroke-width="7" stroke-linejoin="round"/>`
+    + `<polygon points="${x - hw},${y + hh} ${x},${y + 2 * hh} ${x},${y + 2 * hh + bh} ${x - hw},${y + hh + bh}" fill="${mid}" stroke="${mid}" stroke-width="4" stroke-linejoin="round"/>`
+    + `<polygon points="${x},${y + 2 * hh} ${x + hw},${y + hh} ${x + hw},${y + hh + bh} ${x},${y + 2 * hh + bh}" fill="${rt}" stroke="${rt}" stroke-width="4" stroke-linejoin="round"/>`
+    + `<polygon points="${x},${y} ${x + hw},${y + hh} ${x},${y + 2 * hh} ${x - hw},${y + hh}" fill="${top}" stroke="${top}" stroke-width="7" stroke-linejoin="round"/>`
+    + `<ellipse cx="${x}" cy="${y + hh + 2}" rx="10.5" ry="5.2" fill="${TS(hex, .82 * f)}"/><ellipse cx="${x}" cy="${y + hh}" rx="10.5" ry="5.2" fill="${TS(hex, 1.12 * f)}"/>`
+    + `<ellipse cx="${x - hw * .48}" cy="${y + hh * .8}" rx="4" ry="2" fill="rgba(255,255,255,${.55 * (1 - light * .6)})"/>`;
+  if(lit && light > .05){
+    const w = hw * .38, ax = x + hw * .3, ay = y + 2 * hh - hh * .3 + 4, bx = x - hw * .68, by = y + hh + hh * .3 + 4;
+    s += `<g opacity="${light.toFixed(2)}"><circle cx="${x}" cy="${ay + 2}" r="30" fill="url(#glow)" opacity=".7"/>`
+      + `<polygon points="${ax},${ay} ${ax + w},${ay - w * .5} ${ax + w},${ay - w * .5 + 9} ${ax},${ay + 9}" fill="#FFD98A" stroke="#FFD98A" stroke-width="1.5" stroke-linejoin="round"/>`
+      + `<polygon points="${bx},${by} ${bx + w},${by + w * .5} ${bx + w},${by + w * .5 + 9} ${bx},${by + 9}" fill="#FFC96B" stroke="#FFC96B" stroke-width="1.5" stroke-linejoin="round" opacity=".85"/></g>`;
+  }
+  return s;
+}
+function render(){
+  if(!LAND) return;
+  const L = LAND, light = SKY.light, out = [];
+  const dia = (i0, j0, i1, j1) => { const a = P(i0, j0), b = P(i1, j0), c = P(i1, j1), d = P(i0, j1); return `${a} ${b} ${c} ${d}`; };
+  // 땅 옆면 + 바닥
+  const [lx, ly] = P(0, L.Nj), [bx, by] = P(L.Ni, L.Nj), [rx, ry] = P(L.Ni, 0);
+  out.push(`<path d="M${lx} ${ly} L${bx} ${by} L${bx} ${by + 16} L${lx} ${ly + 16}Z" fill="${T([111, 143, 93])}"/>`);
+  out.push(`<path d="M${bx} ${by} L${rx} ${ry} L${rx} ${ry + 16} L${bx} ${by + 16}Z" fill="${T([126, 158, 105])}"/>`);
+  out.push(`<polygon points="${dia(0, 0, L.Ni, L.Nj)}" fill="${T([150, 196, 128])}"/>`);
+  // 길
+  const step = L.side + L.ROAD;
+  for(let k = 1; k * step + L.M - L.ROAD < L.Ni - L.M; k++){ const i = L.M + k * step - L.ROAD; out.push(`<polygon points="${dia(i, L.M, i + L.ROAD, L.Nj - L.M)}" fill="${T([224, 214, 192])}"/>`); }
+  for(let k = 1; k * step + L.M - L.ROAD < L.Nj - L.M; k++){ const j = L.M + k * step - L.ROAD; out.push(`<polygon points="${dia(L.M, j, L.Ni - L.M, j + L.ROAD)}" fill="${T([224, 214, 192])}"/>`); }
+  // 영역 색
+  for(const r of L.regions){
+    const c = hexRgb(r.color);
+    out.push(`<polygon points="${dia(r.i0, r.j0, r.i1 + 1, r.j1 + 1)}" fill="${T(mix([150, 196, 128], c, .2))}"/>`);
+    out.push(`<polygon points="${dia(r.i0, r.j0, r.i1 + 1, r.j1 + 1)}" fill="none" stroke="${TS(r.color, .9)}" stroke-width="1.6" stroke-dasharray="2 7" stroke-linecap="round"/>`);
+  }
+  // 칸 무늬
+  let grid = '';
+  for(let i = 0; i <= L.Ni; i++){ const a = P(i, 0), b = P(i, L.Nj); grid += `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`; }
+  for(let j = 0; j <= L.Nj; j++){ const a = P(0, j), b = P(L.Ni, j); grid += `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`; }
+  out.push(`<path d="${grid}" stroke="rgba(0,0,0,.045)" stroke-width="1" fill="none"/>`);
+  // 영역 이름
+  const dark = document.body.classList.contains('dark');
+  for(const r of L.regions){
+    const [x, y] = P(r.i1 + .2, r.j1 + .2);
+    out.push(`<text x="${x}" y="${y - 30}" text-anchor="middle" font-size="30" font-weight="800" fill="${dark ? r.color : rgbStr(shade(r.color, .55))}">${esc(r.name)}</text>`);
+    out.push(`<text x="${x}" y="${y - 7}" text-anchor="middle" font-size="17" fill="${dark ? 'rgba(236,238,244,.6)' : 'rgba(30,30,40,.55)'}">블럭 ${r.count}개</text>`);
+  }
+  // 앞뒤 순서대로: 탑·나무·가로등
+  const things = [];
+  L.towers.forEach((t, k) => things.push({ i:t.i, j:t.j, kind:'t', t, k }));
+  L.bushes.forEach(b => things.push({ i:b.i, j:b.j, kind:'b' }));
+  L.lamps.forEach(b => things.push({ i:b.i, j:b.j, kind:'l' }));
+  things.sort((a, b) => (a.i + a.j) - (b.i + b.j) || a.i - b.i);
+  for(const it of things){
+    const [x, y0] = P(it.i, it.j);
+    if(it.kind === 'b'){
+      const cx = x, cy = y0 + TH / 2;
+      out.push(`<ellipse cx="${cx}" cy="${cy + 2}" rx="12" ry="5" fill="rgba(0,0,0,.16)"/><circle cx="${cx - 6}" cy="${cy - 7}" r="8" fill="${T([92, 143, 95])}"/><circle cx="${cx + 6}" cy="${cy - 8}" r="9" fill="${T([107, 162, 109])}"/><circle cx="${cx}" cy="${cy - 14}" r="8" fill="${T([122, 179, 123])}"/>`);
+    } else if(it.kind === 'l'){
+      const cx = x, cy = y0 + TH / 2;
+      out.push(`<line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - 30}" stroke="${T([89, 96, 110])}" stroke-width="2.4" stroke-linecap="round"/><circle cx="${cx}" cy="${cy - 32}" r="4" fill="${light > .3 ? '#FFE3A6' : T([233, 226, 204])}"/>`);
+      if(light > .05) out.push(`<g opacity="${light.toFixed(2)}"><circle cx="${cx}" cy="${cy - 32}" r="30" fill="url(#glow)"/><ellipse cx="${cx}" cy="${cy + 2}" rx="30" ry="12" fill="url(#glow)"/></g>`);
+    } else {
+      const t = it.t;
+      let g = `<g class="tw" data-k="${it.k}"><ellipse cx="${x}" cy="${y0 + TH / 2 + 2}" rx="${TW / 2 - 2}" ry="${TH / 2 - 1}" fill="rgba(0,0,0,.2)"/>`;
+      // 먼지: 탑의 어느 문장도 120일 넘게 안 꺼내 봤을 때만, 맨 윗블럭에 살짝
+      const lastLook = Math.max(...t.members.map(s => s.lastSeenAt || s.editedAt || s.ts || 0));
+      const dusty = lastLook && (Date.now() - lastLook) > 1000 * 60 * 60 * 24 * 120;
+      t.members.forEach((s, l) => {
+        const y = y0 - l * BH - BH + 2;
+        g += blockSVG(x, y, t.color, dusty ? .84 : 1, !!(s.comment && String(s.comment).trim()), light);
+      });
+      if(dusty){ const y = y0 - (t.h - 1) * BH - BH + 2; for(let q = 0; q < 4; q++) g += `<circle cx="${x - 9 + q * 6}" cy="${y + TH / 2 + (q % 2 ? 3 : -2)}" r="1.3" fill="rgba(255,255,255,.75)"/>`; }
+      g += '</g>';
+      t.topY = y0 - (t.h - 1) * BH - BH + 2; t.x = x;
+      out.push(g);
+    }
+  }
+  $('world').innerHTML = out.join('');
+  if(focusTower) $('world').querySelector(`.tw[data-k="${LAND.towers.indexOf(focusTower)}"]`)?.classList.add('on');
+  placeLabels();
+}
+
+// ── 카메라: 끌기·확대 ───────────────────────
+const cam = { x:0, y:0, s:1 };
+function applyCam(){ $('cam').setAttribute('transform', `translate(${cam.x},${cam.y}) scale(${cam.s})`); placeLabels(); }
+function landBox(){ const L = LAND; const xs = [P(0, 0)[0], P(L.Ni, 0)[0], P(0, L.Nj)[0]], ys = [P(0, 0)[1] - 140, P(L.Ni, L.Nj)[1] + 20]; return { x0:Math.min(...xs), x1:Math.max(...xs), y0:ys[0], y1:ys[1] }; }
+function fit(){
+  const b = landBox(), W = innerWidth, H = innerHeight, top = 80, bot = 70;
+  const s = Math.min((W - 40) / (b.x1 - b.x0), (H - top - bot) / (b.y1 - b.y0));
+  cam.s = Math.max(IS_TOUCH || W < 761 ? .5 : .45, Math.min(1, s));
+  cam.x = W / 2 - (b.x0 + b.x1) / 2 * cam.s;
+  cam.y = top + (H - top - bot) / 2 - (b.y0 + b.y1) / 2 * cam.s;
+  applyCam();
+}
+function zoomAt(f, px, py){
+  const ns = Math.max(.3, Math.min(2.2, cam.s * f));
+  cam.x = px - (px - cam.x) * ns / cam.s; cam.y = py - (py - cam.y) * ns / cam.s; cam.s = ns; applyCam();
+}
+const ptrs = new Map(); let drag = null, moved = false, pinch = null;
+const svg = $('scene');
+svg.addEventListener('pointerdown', e => {
+  // 누른 순간의 탑을 기억해 둠 - 포인터를 붙잡으면(capture) 뗄 때의 대상이 svg로 바뀌어서
+  const g = e.target.closest && e.target.closest('.tw');
+  svg.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); moved = false;
+  if(ptrs.size === 1) drag = { x:e.clientX, y:e.clientY, cx:cam.x, cy:cam.y, k: g ? +g.dataset.k : -1 };
+  if(ptrs.size === 2){ const [a, b] = [...ptrs.values()]; pinch = { d:Math.hypot(a[0] - b[0], a[1] - b[1]), s:cam.s }; drag = null; }
+});
+svg.addEventListener('pointermove', e => {
+  if(ptrs.has(e.pointerId)) ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+  if(pinch && ptrs.size === 2){
+    const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    zoomAt((pinch.s * d / pinch.d) / cam.s, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); moved = true; return;
+  }
+  if(drag){
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if(Math.abs(dx) + Math.abs(dy) > 5){ moved = true; svg.classList.add('dragging'); hideHover(); }
+    if(moved){ cam.x = drag.cx + dx; cam.y = drag.cy + dy; applyCam(); }
+    return;
+  }
+  if(!IS_TOUCH) hoverAt(e.target);
+});
+function endPtr(e){
+  ptrs.delete(e.pointerId);
+  if(ptrs.size < 2) pinch = null;
+  if(ptrs.size === 0){
+    svg.classList.remove('dragging');
+    if(drag && !moved){
+      if(drag.k >= 0) openTower(LAND.towers[drag.k]); else if(focusTower) closeTower();
+    }
+    drag = null;
+  }
+}
+svg.addEventListener('pointerup', endPtr);
+svg.addEventListener('pointercancel', endPtr);
+svg.addEventListener('pointerleave', () => { if(!ptrs.size) hideHover(); });
+svg.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * .0015), e.clientX, e.clientY); }, { passive:false });
+$('zin').onclick = () => zoomAt(1.25, innerWidth / 2, innerHeight / 2);
+$('zout').onclick = () => zoomAt(.8, innerWidth / 2, innerHeight / 2);
+$('zfit').onclick = fit;
+addEventListener('resize', () => placeLabels());
+
+// ── 이름표: 지금 화면에 보이는 높은 탑 몇 개만 ─────────
+let hoverTower = null;
+function screenOf(t){ return [cam.x + t.x * cam.s, cam.y + t.topY * cam.s]; }
+function placeLabels(){
+  if(!LAND || LAND.towers[0]?.topY === undefined) return;
+  const W = innerWidth, H = innerHeight, max = (W < 761 ? 3 : 5) * (cam.s > 1.2 ? 2 : 1);
+  const picked = [];
+  if(focusTower){ // 탑을 연 동안엔 그 탑 이름만
+    const p = screenOf(focusTower);
+    $('labels').innerHTML = `<div class="lb" style="--c:${focusTower.color};left:${p[0]}px;top:${p[1] - 10}px">${esc(focusTower.name)}</div>`;
+    return;
+  }
+  const cand = LAND.towers.filter(t => t.h >= 2).map(t => ({ t, p:screenOf(t) }))
+    .filter(o => o.p[0] > 40 && o.p[0] < W - 40 && o.p[1] > 110 && o.p[1] < H - 40)
+    .sort((a, b) => b.t.h - a.t.h);
+  for(const o of cand){
+    if(picked.length >= max) break;
+    if(o.t === hoverTower || o.t === focusTower) continue;
+    if(picked.some(q => Math.abs(q.p[0] - o.p[0]) < 140 && Math.abs(q.p[1] - o.p[1]) < 34)) continue;
+    picked.push(o);
+  }
+  let html = picked.map(o => `<div class="lb" style="--c:${o.t.color};left:${o.p[0]}px;top:${o.p[1] - 10}px">${esc(o.t.name)}</div>`).join('');
+  if(hoverTower && !focusTower){
+    const p = screenOf(hoverTower);
+    html += `<div class="hv" style="--c:${hoverTower.color};left:${p[0]}px;top:${p[1] - 12}px"><b>${esc(hoverTower.name)}<small>${hoverTower.h}층 · 누르면 열기</small></b><p>“${esc(hoverTower.core)}”</p></div>`;
+  }
+  $('labels').innerHTML = html;
+}
+function hoverAt(target){
+  const g = target.closest && target.closest('.tw');
+  const t = g ? LAND.towers[+g.dataset.k] : null;
+  if(t !== hoverTower){ hoverTower = t; placeLabels(); }
+}
+function hideHover(){ if(hoverTower){ hoverTower = null; placeLabels(); } }
+
+// ── 탑 열기 ────────────────────────────
+let focusTower = null, openedAt = 0;
+function markText(s){
+  const text = String(s.text), hs = (Array.isArray(s.highlights) ? s.highlights : []).filter(h => h && h.end > h.start).sort((a, b) => a.start - b.start);
+  let out = '', at = 0;
+  for(const h of hs){ if(h.start < at) continue; out += esc(text.slice(at, h.start)) + '<mark>' + esc(text.slice(h.start, h.end)) + '</mark>'; at = h.end; }
+  return out + esc(text.slice(at));
+}
+function pageText(ref){
+  const r = String(ref || '').trim();
+  if(!r) return '';
+  return ' · ' + esc(/^\d+$/.test(r) ? r + '쪽' : r); // "86p"처럼 이미 단위가 있으면 그대로
+}
+function openTower(t){
+  focusTower = t; hoverTower = null; openedAt = Date.now();
+  const books = new Set(t.members.map(s => (s.source || '').trim()).filter(Boolean)).size;
+  $('shHead').innerHTML = `<span class="dot" style="background:${t.color}"></span><div style="flex:1;min-width:0">`
+    + `<h2>${esc(t.name)}</h2><div class="meta">${esc(t.cat)} 영역 · ${t.h}층${books ? ` · 책 ${books}권에서` : ''}</div>`
+    + `<div class="core">“${esc(t.core)}”</div></div><button class="x" id="shX" aria-label="닫기">✕</button>`;
+  $('shList').innerHTML = t.members.slice().reverse().map((s, k) => {
+    const floor = t.h - k, memo = s.comment && String(s.comment).trim();
+    return `<button class="cd" style="--c:${t.color}"><div class="fl">${floor}층${floor === t.h && t.h > 1 ? ' · 가장 최근' : ''}${floor === 1 && t.h > 1 ? ' · 첫 블럭' : ''}</div><p>${markText(s)}</p>`
+      + `<div class="s">${esc(s.source || '출처 없음')}${pageText(s.ref)}${memo ? '<span class="tg m">내 생각</span>' : ''}</div>`
+      + (memo ? `<div class="cm">${esc(memo)}</div>` : '') + `</button>`;
+  }).join('');
+  $('shList').scrollTop = 0;
+  $('shList').querySelectorAll('.cd').forEach(b => b.onclick = () => b.classList.toggle('open'));
+  $('shX').onclick = closeTower;
+  $('sheet').classList.add('on'); $('sheet').setAttribute('aria-hidden', 'false'); $('dim').classList.add('on');
+  svg.classList.add('focus');
+  $('world').querySelectorAll('.tw.on').forEach(n => n.classList.remove('on'));
+  $('world').querySelector(`.tw[data-k="${LAND.towers.indexOf(t)}"]`)?.classList.add('on');
+  // 탑이 패널에 가리지 않게 화면 왼쪽(폰은 위쪽)으로 옮김
+  const W = innerWidth, H = innerHeight, phone = W < 761;
+  const sheetH = phone ? Math.min($('sheet').scrollHeight, H * .62) : 0;
+  const tx = phone ? W / 2 : (W - 420) / 2, ty = phone ? Math.max(130, (H - sheetH) / 2 + 30) : H / 2 + 20;
+  const [sx, sy] = screenOf(t);
+  cam.x += tx - sx; cam.y += ty - (sy + t.h * BH * cam.s / 2); applyCam();
+  $('hint').style.opacity = 0;
+}
+function closeTower(){
+  focusTower = null;
+  $('sheet').classList.remove('on'); $('sheet').setAttribute('aria-hidden', 'true'); $('dim').classList.remove('on');
+  svg.classList.remove('focus');
+  $('world').querySelectorAll('.tw.on').forEach(n => n.classList.remove('on'));
+  placeLabels();
+}
+// 폰에서 탑을 탭하면 그 탭의 click이 방금 뜬 어두운 막에 떨어져 바로 닫히던 것 방지
+$('dim').onclick = () => { if(Date.now() - openedAt > 450) closeTower(); };
+addEventListener('keydown', e => { if(e.key === 'Escape' && focusTower) closeTower(); });
+
+// ── 시작 ───────────────────────────────
+function show(p){
+  const data = clean(p);
+  if(!data.sentences.length){ $('state').textContent = '아직 쌓인 문장이 없어요'; return false; }
+  buildLand(data);
+  $('count').textContent = `${data.sentences.length}개 블럭 · 영역 ${LAND.regions.length}개`;
+  $('state').style.display = 'none';
+  render();
+  return true;
+}
+let sig = '';
+(async function start(){
+  applySky();
+  const local = readLocal();
+  if(local && show(local)){ sig = JSON.stringify(local.sentences.map(s => [s.id, s.text, s.category, (s.tags || []).join()])); fit(); }
+  const server = await readServer();
+  if(server){
+    const nsig = JSON.stringify(server.sentences.map(s => [s.id, s.text, s.category, (s.tags || []).join()]));
+    if(nsig !== sig){ const first = !LAND; if(show(server) && first) fit(); }
+  } else if(!LAND){
+    $('state').textContent = '문장을 불러오지 못했어요. 잠시 후 다시 열어 주세요';
+  }
+  setTimeout(() => { $('hint').style.opacity = 0; }, 6000);
+  // 1분마다 서울 시각을 보고, 색이 눈에 띄게 바뀌었을 때만 다시 그림
+  let lastMul = TINT.join();
+  setInterval(() => {
+    applySky();
+    const m = TINT.map(v => v.toFixed(2)).join();
+    if(m !== lastMul){ lastMul = m; render(); }
+  }, 60000);
+})();
+</script>
+</body>
+</html>
